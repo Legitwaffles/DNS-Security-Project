@@ -1,8 +1,11 @@
 # Person A
+import argparse
 import getpass
 import json
 import os
+import socketserver
 import sys
+import threading
 import time
 
 from cryptography.hazmat.primitives import serialization
@@ -12,6 +15,12 @@ import protocol
 
 PRIVATE_KEY_FILE = os.path.join("keys", "server_private.pem")
 PUBLIC_KEY_FILE = os.path.join("keys", "server_public.pem")
+LOG_LOCK = threading.Lock()
+
+
+def log(message):
+    with LOG_LOCK:
+        print(message)
 
 
 def load_or_create_keys():
@@ -90,7 +99,37 @@ def handle_query(query, records, private_key, validity=protocol.VALIDITY):
 
 
 def main():
-    pass
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=protocol.PORT)
+    parser.add_argument("--validity", type=int, default=protocol.VALIDITY)
+    args = parser.parse_args()
+
+    private_key = load_or_create_keys()
+    records = load_records()
+    print(f"Key ID: {protocol.fingerprint(private_key.public_key())}")
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            client = f"{self.client_address[0]}:{self.client_address[1]}"
+            self.request.settimeout(10)
+            try:
+                query = protocol.recv_msg(self.request)
+                log(f"[{client}] QUERY    {query.get('name')} {query.get('record_type')} "
+                    f"txid={query.get('transaction_id')}")
+                response = handle_query(query, records, private_key, args.validity)
+                protocol.send_msg(self.request, response)
+                log(f"[{client}] RESPONSE {response['status']} {response['address']} "
+                    f"sig={response['signature'][:16]}...")
+            except Exception as e:
+                log(f"[{client}] ERROR    {e}")
+
+    socketserver.ThreadingTCPServer.daemon_threads = True
+    with socketserver.ThreadingTCPServer((protocol.HOST, args.port), Handler) as server:
+        print(f"Listening on {protocol.HOST}:{args.port} (Ctrl+C to stop)")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("Stopped")
 
 
 if __name__ == "__main__":
