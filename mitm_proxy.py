@@ -16,7 +16,7 @@ ATTACKER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=protocol
 saved = {}
 
 
-def tamper(response, attack, delay=8):
+def tamper(response, attack, delay=3):
     r = dict(response)
     if attack == "modify-ip":
         r["address"] = FAKE_IP
@@ -36,7 +36,7 @@ def tamper(response, attack, delay=8):
     return r
 
 
-def run_proxy(listen_port, server_port, attack, delay=8):
+def run_proxy(listen_port, server_port, attack, delay=3):
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
             try:
@@ -65,7 +65,7 @@ def main():
     parser.add_argument("--attack", choices=ATTACKS, default="none")
     parser.add_argument("--listen-port", type=int, default=LISTEN_PORT)
     parser.add_argument("--server-port", type=int, default=protocol.PORT)
-    parser.add_argument("--delay", type=int, default=8)
+    parser.add_argument("--delay", type=int, default=3)
     args = parser.parse_args()
     run_proxy(args.listen_port, args.server_port, args.attack, args.delay)
 
